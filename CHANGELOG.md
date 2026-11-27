@@ -1,5 +1,9 @@
 ## Unreleased
 
+BUG FIXES
+
+- The client dials with TLS when `TLSConfig` is set, also when `CAFile` is empty. The client loads `CAFile` into `RootCAs` when the file is set. If TLS cannot be established, the dial fails. The client clones the `TLSConfig` that the caller gives, and does not change the original.
+
 IMPROVEMENTS
 
 - docs: document the test FTP server, add upload and download examples, and correct the Go version and links
