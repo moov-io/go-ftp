@@ -62,7 +62,9 @@ type Client interface {
 	Reader(path string) (*File, error)
 
 	// Delete removes the file at path. If the file is already missing, Delete
-	// returns nil when the server reply looks like not-found.
+	// returns nil when the server reply looks like not-found. Current fsftp
+	// (goftp.io/server/v2 v2.0.3) uses the same 550 text for every delete
+	// failure, so those replies stay as errors.
 	Delete(path string) error
 
 	// UploadFile writes contents to path. The parent directory must already
@@ -361,16 +363,16 @@ func (cc *client) Delete(path string) error {
 // missingFileDeleteTexts are case-insensitive substrings that mean the server
 // did not find the file during Delete.
 //
-// "file delete failed." is the current fsftp (goftp.io/server/v2) DELE reply.
-// That server does not include the cause in the 550 text. The period is
-// required so older replies such as "File delete failed: permission denied"
-// stay errors.
+// Current fsftp (goftp.io/server/v2 v2.0.3) replies to every failed DELE with
+// "File delete failed. " and logs the cause only on the server. That text is
+// not in this list, because it also covers permission errors and "not a file".
+// Delete of a missing file still succeeds when the 550 reply includes one of
+// these texts, including published fsftp v0.2.2.
 var missingFileDeleteTexts = []string{
 	"no such file",
 	"no such file or directory",
 	"not found",
 	"does not exist",
-	"file delete failed.",
 }
 
 func isMissingFileDeleteError(err error) bool {
