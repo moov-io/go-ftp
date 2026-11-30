@@ -1,3 +1,9 @@
+## Unreleased
+
+BUG FIXES
+
+- Delete treats a missing file as success when the server reply looks like not-found. The match is case-insensitive. The client looks for "no such file", "no such file or directory", "not found", "does not exist", and the current fsftp text "File delete failed." Other 550 replies, including permission errors, stay as errors.
+
 ## v0.4.2 (Released 2026-11-30)
 
 This release uses implicit TLS whenever `TLSConfig` is set, even if `CAFile` is empty. If TLS cannot be established, the dial fails. The caller's `TLSConfig` is cloned.
@@ -5,10 +11,6 @@ This release uses implicit TLS whenever `TLSConfig` is set, even if `CAFile` is 
 BUG FIXES
 
 - The client dials with TLS when `TLSConfig` is set, also when `CAFile` is empty. The client loads `CAFile` into `RootCAs` when the file is set. If TLS cannot be established, the dial fails. The client clones the `TLSConfig` that the caller gives, and does not change the original.
-
-BUG FIXES
-
-- Delete treats a missing file as success when the server reply looks like not-found. The match is case-insensitive. The client looks for "no such file", "no such file or directory", "not found", "does not exist", and the current fsftp text "File delete failed." Other 550 replies, including permission errors, stay as errors.
 
 IMPROVEMENTS
 
