@@ -49,6 +49,8 @@ type Client interface {
 
 The library also includes a [mock client implementation](https://pkg.go.dev/github.com/moov-io/go-ftp#MockClient) which uses a local filesystem temporary directory for testing. `NewMockClient` requires a `*testing.T` and is intended for tests. The mock matches the real client for `UploadFile` (the parent directory must exist), `ModTime` / `Stat` on `Open` and `Reader`, and `Walk` (the root directory itself is not passed to the callback). `Delete` of a missing file returns nil on the mock.
 
+On the real client, `Delete` of a missing file returns nil when the server reply looks like not-found (`no such file`, `no such file or directory`, `not found`, or `does not exist`). Current fsftp (`goftp.io/server/v2` v2.0.3) uses the same `550 File delete failed. ` text for every delete failure, including permission errors and "not a file", so those replies stay as errors. Delete of a missing file still succeeds on servers that put the cause in the 550 reply, including published `moov/fsftp:v0.2.2`.
+
 ## Upload example
 
 Set `Timeout` so `NewClient` does not wait without a limit when the host is unreachable. The destination directory must already exist on the server.

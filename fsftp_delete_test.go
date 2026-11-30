@@ -22,8 +22,10 @@ import (
 
 // TestDeleteMissingFileCurrentFsftp starts goftp.io/server/v2 v2.0.3 with the
 // file driver. That is the library current moov/fsftp builds with
-// (`go get -u`). This box does not have Docker, so the published
-// moov/fsftp:v0.2.2 image is not started here.
+// (`go get -u`). Current fsftp replies to every failed DELE with
+// 550 "File delete failed. ", so a missing-file Delete stays an error.
+// This box does not have Docker, so the published moov/fsftp:v0.2.2
+// image is not started here.
 func TestDeleteMissingFileCurrentFsftp(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(root, "exists.txt"), []byte("ok"), 0o644))
@@ -94,7 +96,10 @@ func TestDeleteMissingFileCurrentFsftp(t *testing.T) {
 	require.NoError(t, client.Ping())
 
 	require.NoError(t, client.Delete("exists.txt"))
-	require.NoError(t, client.Delete("missing.txt"))
-	require.NoError(t, client.Delete("/no-existing-dir/missing.txt"))
-	require.NoError(t, client.Delete("exists.txt"))
+
+	err = client.Delete("missing.txt")
+	require.ErrorContains(t, err, `550 "File delete failed. "`)
+
+	err = client.Delete("/no-existing-dir/missing.txt")
+	require.ErrorContains(t, err, `550 "File delete failed. "`)
 }

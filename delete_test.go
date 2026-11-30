@@ -32,12 +32,12 @@ func TestIsMissingFileDeleteError(t *testing.T) {
 		{
 			name: "current fsftp",
 			err:  errors.New(`550 "File delete failed. "`),
-			want: true,
+			want: false,
 		},
 		{
 			name: "current fsftp lowercase",
 			err:  errors.New(`550 "file delete failed. "`),
-			want: true,
+			want: false,
 		},
 		{
 			name: "published fsftp v0.2.2",
