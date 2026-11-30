@@ -31,8 +31,16 @@ type ClientConfig struct {
 	// client waits with no limit.
 	Timeout     time.Duration
 	DisableEPSV bool
-	CAFile      string
 
+	// CAFile is an optional path to a PEM file of CA certificates. When set,
+	// the client uses implicit TLS (FTPS) and adds those certificates to the
+	// root CA pool. If TLSConfig is nil, the client creates a TLS 1.2+ config.
+	CAFile string
+
+	// TLSConfig, when set, enables implicit TLS (FTPS) even if CAFile is empty.
+	// The client fails if a TLS session cannot be established. The config is
+	// cloned; the caller retains the original. This uses implicit TLS
+	// (DialWithTLS), not AUTH TLS (explicit FTPS).
 	TLSConfig *tls.Config
 }
 
@@ -147,27 +155,36 @@ func (cc *client) connection() (*ftp.ServerConn, error) {
 }
 
 func tlsDialOption(conf *tls.Config, caFilePath string) (*ftp.DialOption, error) {
-	if caFilePath == "" {
+	if conf == nil && caFilePath == "" {
 		return nil, nil
 	}
-	bs, err := os.ReadFile(caFilePath)
-	if err != nil {
-		return nil, fmt.Errorf("tlsDialOption: failed to read %s: %v", caFilePath, err)
-	}
-	pool, err := x509.SystemCertPool()
-	if pool == nil || err != nil {
-		pool = x509.NewCertPool()
-	}
-	ok := pool.AppendCertsFromPEM(bs)
-	if !ok {
-		return nil, fmt.Errorf("tlsDialOption: problem with AppendCertsFromPEM from %s", caFilePath)
-	}
+
 	if conf == nil {
 		conf = &tls.Config{
 			MinVersion: tls.VersionTLS12,
 		}
+	} else {
+		conf = conf.Clone()
+		if conf.MinVersion == 0 {
+			conf.MinVersion = tls.VersionTLS12
+		}
 	}
-	conf.RootCAs = pool
+
+	if caFilePath != "" {
+		bs, err := os.ReadFile(caFilePath)
+		if err != nil {
+			return nil, fmt.Errorf("tlsDialOption: failed to read %s: %v", caFilePath, err)
+		}
+		pool, err := x509.SystemCertPool()
+		if pool == nil || err != nil {
+			pool = x509.NewCertPool()
+		}
+		ok := pool.AppendCertsFromPEM(bs)
+		if !ok {
+			return nil, fmt.Errorf("tlsDialOption: problem with AppendCertsFromPEM from %s", caFilePath)
+		}
+		conf.RootCAs = pool
+	}
 
 	opt := ftp.DialWithTLS(conf)
 	return &opt, nil

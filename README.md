@@ -152,6 +152,36 @@ func main() {
 
 To stream a large file instead of loading it into memory, call `Reader` in place of `Open` and close the returned `File` after you read it.
 
+## TLS (FTPS)
+
+The client uses implicit TLS when `TLSConfig` is set or when `CAFile` points at a PEM CA file. If TLS cannot be established, `NewClient` returns an error and does not log in over a clear connection.
+
+`CAFile` is optional. When it is set, those certificates are added to the root CA pool. If `TLSConfig` is nil, the client creates a TLS 1.2+ config. When both are set, `CAFile` is applied to a clone of `TLSConfig`.
+
+This is implicit FTPS (`DialWithTLS`). It is not AUTH TLS (explicit FTPS on a plain control connection).
+
+```go
+import (
+	"crypto/tls"
+	"time"
+
+	ftp "github.com/moov-io/go-ftp"
+)
+
+client, err := ftp.NewClient(ftp.ClientConfig{
+	Hostname: "ftp.example.com:990",
+	Username: "admin",
+	Password: "secret",
+	Timeout:  10 * time.Second,
+	TLSConfig: &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		ServerName: "ftp.example.com",
+	},
+})
+```
+
+To trust a private CA, set `CAFile` to a PEM file. You can set `CAFile` alone, or together with `TLSConfig`.
+
 ## Project status
 
 Moov Go FTP is actively used in production environments. Please star the project if you are interested in its progress. Please let us know if you encounter any bugs/unclear documentation or have feature suggestions by opening up an issue or pull request. Thanks!
