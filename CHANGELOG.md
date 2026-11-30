@@ -6,6 +6,10 @@ BUG FIXES
 
 - The client dials with TLS when `TLSConfig` is set, also when `CAFile` is empty. The client loads `CAFile` into `RootCAs` when the file is set. If TLS cannot be established, the dial fails. The client clones the `TLSConfig` that the caller gives, and does not change the original.
 
+BUG FIXES
+
+- Delete treats a missing file as success when the server reply looks like not-found. The match is case-insensitive. The client looks for "no such file", "no such file or directory", "not found", "does not exist", and the current fsftp text "File delete failed." Other 550 replies, including permission errors, stay as errors.
+
 IMPROVEMENTS
 
 - docs: document the test FTP server, add upload and download examples, and correct the Go version and links
