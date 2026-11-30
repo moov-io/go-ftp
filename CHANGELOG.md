@@ -1,4 +1,6 @@
-## Unreleased
+## v0.4.2 (Released 2026-11-30)
+
+This release uses implicit TLS whenever `TLSConfig` is set, even if `CAFile` is empty. If TLS cannot be established, the dial fails. The caller's `TLSConfig` is cloned.
 
 BUG FIXES
 
