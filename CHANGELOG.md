@@ -1,8 +1,12 @@
-## Unreleased
+## v0.4.3 (Released 2026-12-02)
 
 BUG FIXES
 
 - Delete treats a missing file as success when the 550 reply looks like not-found. The match is case-insensitive. The client looks for "no such file", "no such file or directory", "not found", and "does not exist". The client does not treat the generic current fsftp reply "File delete failed." as not-found, because goftp.io/server/v2 v2.0.3 uses that same text for every delete failure, including permission errors and "not a file". Those replies stay as errors. Delete of a missing file still succeeds when the server puts the cause in the 550 reply, including published fsftp v0.2.2.
+
+BUILD
+
+- Update the Go dependencies to their latest versions
 
 ## v0.4.2 (Released 2026-11-30)
 
