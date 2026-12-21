@@ -323,7 +323,11 @@ func (cc *client) Reader(path string) (*File, error) {
 
 	resp, err := conn.Retr(filename)
 	if err != nil {
-		return nil, fmt.Errorf("retrieving %s failed: %w", path, err)
+		err = fmt.Errorf("retrieving %s failed: %w", path, err)
+		if file.cleanup != nil {
+			err = errors.Join(err, file.cleanup())
+		}
+		return nil, err
 	}
 	file.Contents = resp
 
