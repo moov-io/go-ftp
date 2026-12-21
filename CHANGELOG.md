@@ -1,3 +1,9 @@
+## Unreleased
+
+BUG FIXES
+
+- Reader returns to the previous directory when it cannot retrieve the file. Before, a failed Reader of a file in a subdirectory left the connection in that subdirectory, so later calls with relative paths failed or read the wrong files.
+
 ## v0.4.3 (Released 2026-12-02)
 
 BUG FIXES
