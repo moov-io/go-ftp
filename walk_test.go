@@ -1,0 +1,119 @@
+// Copyright 2026 The Moov Authors
+// Use of this source code is governed by an Apache License
+// license that can be found in the LICENSE file.
+
+package go_ftp_test
+
+import (
+	"fmt"
+	"io/fs"
+	"net"
+	"os"
+	"path"
+	"path/filepath"
+	"testing"
+	"time"
+
+	go_ftp "github.com/moov-io/go-ftp"
+
+	"github.com/stretchr/testify/require"
+	"goftp.io/server/v2"
+	"goftp.io/server/v2/driver/file"
+)
+
+func newWalkTestClient(t *testing.T, root string) go_ftp.Client {
+	t.Helper()
+
+	driver, err := file.NewDriver(root)
+	require.NoError(t, err)
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	port := ln.Addr().(*net.TCPAddr).Port
+	require.NoError(t, ln.Close())
+
+	svc, err := server.NewServer(&server.Options{
+		Driver:   driver,
+		Port:     port,
+		Hostname: "127.0.0.1",
+		Auth:     &server.SimpleAuth{Name: "admin", Password: "123456"},
+		Perm:     server.NewSimplePerm("user", "group"),
+		Logger:   &server.DiscardLogger{},
+	})
+	require.NoError(t, err)
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- svc.ListenAndServe()
+	}()
+	t.Cleanup(func() {
+		_ = svc.Shutdown()
+		select {
+		case <-errCh:
+		case <-time.After(2 * time.Second):
+		}
+	})
+
+	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		c, err := net.DialTimeout("tcp", addr, 100*time.Millisecond)
+		if err == nil {
+			c.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("test FTP server did not start: %v", err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	client, err := go_ftp.NewClient(go_ftp.ClientConfig{
+		Hostname: addr,
+		Username: "admin",
+		Password: "123456",
+		Timeout:  5 * time.Second,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = client.Close() })
+	return client
+}
+
+func TestWalkSkipDir(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"top/skip/a.txt", "top/skip/b.txt", "top/keep/c.txt", "top/z.txt", "top/aaa.txt"} {
+		full := filepath.Join(root, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte("data"), 0o644))
+	}
+
+	client := newWalkTestClient(t, root)
+
+	tests := []struct {
+		dir  string
+		want []string
+	}{
+		{
+			dir:  "/top",
+			want: []string{"/top/skip", "/top/keep", "/top/keep/c.txt", "/top/z.txt", "/top/aaa.txt"},
+		},
+		{
+			dir:  ".",
+			want: []string{"top", "top/skip", "top/keep", "top/keep/c.txt", "top/z.txt", "top/aaa.txt"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("dir=%q", tt.dir), func(t *testing.T) {
+			var found []string
+			err := client.Walk(tt.dir, func(p string, d fs.DirEntry, err error) error {
+				found = append(found, p)
+				if path.Base(p) == "skip" {
+					return fs.SkipDir
+				}
+				return nil
+			})
+			require.NoError(t, err)
+			require.ElementsMatch(t, tt.want, found)
+		})
+	}
+}

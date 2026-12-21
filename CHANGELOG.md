@@ -1,3 +1,9 @@
+## Unreleased
+
+BUG FIXES
+
+- Walk no longer skips the rest of the walk when the callback returns fs.SkipDir while walking a directory other than ".". Before, every entry after the skipped directory was dropped. Now only the skipped directory is not processed.
+
 ## v0.4.3 (Released 2026-12-02)
 
 BUG FIXES
