@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -103,9 +104,10 @@ func (c *MockClient) Delete(path string) error {
 }
 
 func (c *MockClient) UploadFile(path string, contents io.ReadCloser) error {
-	if contents != nil {
-		defer contents.Close()
+	if contents == nil {
+		return errNilContents
 	}
+	defer contents.Close()
 	if c.Err != nil || c.UploadFileErr != nil {
 		return cmp.Or(c.UploadFileErr, c.Err)
 	}
@@ -130,14 +132,21 @@ func (c *MockClient) ListFiles(dir string) ([]string, error) {
 		return nil, cmp.Or(c.ListFilesErr, c.Err)
 	}
 
-	os.MkdirAll(filepath.Join(c.root, dir), 0777)
-
 	fds, err := os.ReadDir(filepath.Join(c.root, dir))
 	if err != nil {
+		if os.IsNotExist(err) {
+			// The real client returns an empty list and no error for a
+			// missing directory.
+			return nil, nil
+		}
 		return nil, err
 	}
 	var out []string
 	for i := range fds {
+		// The real client lists files only, not subdirectories.
+		if fds[i].IsDir() {
+			continue
+		}
 		fd := filepath.Join(dir, strings.TrimPrefix(fds[i].Name(), c.root))
 		out = append(out, fd)
 	}
@@ -162,6 +171,20 @@ func (c *MockClient) Walk(dir string, fn fs.WalkDirFunc) error {
 		if path == "." {
 			return nil
 		}
-		return fn(path, entry, err)
+		return fn(mockWalkPath(dir, path), entry, err)
 	})
+}
+
+// mockWalkPath adds dir as a prefix to a path from a walk of dir, so the mock
+// returns paths in the same style as the real client. Walk("") and Walk("/")
+// return paths with a leading slash. Walk(".") returns paths without one.
+func mockWalkPath(dir, p string) string {
+	switch dir {
+	case ".":
+		return p
+	case "", "/":
+		return "/" + p
+	default:
+		return path.Join(dir, p)
+	}
 }
