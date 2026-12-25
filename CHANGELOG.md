@@ -1,9 +1,18 @@
 ## Unreleased
 
+## v0.4.4 (Released 2026-12-22)
+
 BUG FIXES
 
 - Reader returns to the previous directory when it cannot retrieve the file. Before, a failed Reader of a file in a subdirectory left the connection in that subdirectory, so later calls with relative paths failed or read the wrong files.
 - Walk no longer skips the rest of the walk when the callback returns fs.SkipDir while walking a directory other than ".". Before, every entry after the skipped directory was dropped. Now only the skipped directory is not processed.
+
+BUILD
+
+- chore(deps): update go toolchain directive to v1.27.5
+- ci: use Dependabot for GitHub Actions updates
+- ci: bump the zizmor reusable workflow pin
+- build(deps): bump the github-actions group with 2 updates
 
 ## v0.4.3 (Released 2026-12-02)
 
