@@ -1,7 +1,5 @@
 # generated-from:1d9b3d94f4b0f679e8204c4f14fd573e2c00d860e17d10925ff98c096101bc5e DO NOT REMOVE, DO UPDATE
 
-version: '3.7'
-
 services:
   ftp:
     image: moov/fsftp:v0.2.2

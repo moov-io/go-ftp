@@ -13,7 +13,7 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/moov-io/go-ftp)](https://goreportcard.com/report/github.com/moov-io/go-ftp)
 [![Repo Size](https://img.shields.io/github/languages/code-size/moov-io/go-ftp?label=project%20size)](https://github.com/moov-io/go-ftp)
 [![Apache 2 License](https://img.shields.io/badge/license-Apache2-blue.svg)](https://raw.githubusercontent.com/moov-io/go-ftp/master/LICENSE)
-[![Slack Channel](https://slack.moov.io/badge.svg?bg=e01563&fgColor=fffff)](https://slack.moov.io/)
+[![Slack Channel](https://img.shields.io/badge/slack-moov--io-e01563.svg?logo=slack)](https://slack.moov.io/)
 [![GitHub Stars](https://img.shields.io/github/stars/moov-io/go-ftp)](https://github.com/moov-io/go-ftp)
 [![Twitter](https://img.shields.io/twitter/follow/moov?style=social)](https://twitter.com/moov?lang=en)
 
@@ -23,7 +23,7 @@ Moov's mission is to give developers an easy way to create and integrate bank pr
 
 Go FTP provides a simple FTP [client interface](https://pkg.go.dev/github.com/moov-io/go-ftp#Client) for uploading, listing, and opening files on an FTP server.
 
-This project requires **Go 1.26 or higher**. The current `go.mod` also sets `toolchain go1.27.4`.
+This project requires **Go 1.26 or higher**. The current `go.mod` also sets `toolchain go1.27.5`.
 
 ```go
 type Client interface {
@@ -183,6 +183,13 @@ client, err := ftp.NewClient(ftp.ClientConfig{
 ```
 
 To trust a private CA, set `CAFile` to a PEM file. You can set `CAFile` alone, or together with `TLSConfig`.
+
+## Known limits
+
+- `ClientConfig.Timeout` limits only the setup of connections: the TCP dial of the control connection, the TLS handshake for implicit FTPS, and the TCP dial of each data connection. It does not limit the wait for the server banner, the login, or replies on the control connection. A server that accepts the connection but does not send a banner can block `NewClient` for longer than `Timeout`.
+- `File.ModTime` comes from the server MDTM reply. The client sends MDTM only when the server lists MDTM in its FEAT reply. When the server does not list MDTM, or the MDTM reply fails, `ModTime` is the current UTC time. For example, `moov/fsftp:v0.2.2` answers MDTM but does not list it in FEAT, so `ModTime` is the current time.
+- `ListFiles` on a missing directory returns an empty list and no error. A path with a typing error looks the same as a directory with no files.
+- The client supports implicit FTPS only. It does not support explicit FTPS (AUTH TLS).
 
 ## Project status
 
