@@ -6,6 +6,7 @@ package go_ftp_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -162,4 +163,38 @@ func TestMockClient_MatchesRealClient(t *testing.T) {
 	// UploadFile with nil contents returns an error.
 	err = client.UploadFile("nil.txt", nil)
 	require.ErrorContains(t, err, "nil contents")
+}
+
+func TestMockClient_ListFilesCaseInsensitive(t *testing.T) {
+	client := ftp.NewMockClient(t)
+	root := client.Dir()
+	for _, name := range []string{"Upper/Sub/names.txt", "Upper/Sub/Deep/d.txt", "Upper/top.txt", "first.txt"} {
+		full := filepath.Join(root, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte("x"), 0o644))
+	}
+
+	// The real client matches the directory without regard to case, and
+	// returns the names with the case on the server.
+	tests := []struct {
+		dir  string
+		want []string
+	}{
+		{"upper", []string{"Upper/top.txt"}},
+		{"UPPER/sub", []string{"Upper/Sub/names.txt"}},
+		{"upper/SUB/", []string{"Upper/Sub/names.txt"}},
+		{"/upper/sub", []string{"/Upper/Sub/names.txt"}},
+		{"UPPER/SUB/deep", []string{"Upper/Sub/Deep/d.txt"}},
+		{"Upper", []string{"Upper/top.txt"}},
+		{"upper/missing", nil},
+		{"UPPER/top.txt", nil},
+		{"Upper/Sub/../Sub", []string{"Upper/Sub/names.txt"}},
+	}
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("dir=%q", tt.dir), func(t *testing.T) {
+			files, err := client.ListFiles(tt.dir)
+			require.NoError(t, err)
+			require.ElementsMatch(t, tt.want, files)
+		})
+	}
 }

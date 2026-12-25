@@ -178,3 +178,66 @@ func TestUploadFileNilContents(t *testing.T) {
 	_, err = os.Stat(filepath.Join(root, "nil.txt"))
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
+
+func TestWalkSkipAll(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"top/a.txt", "top/b.txt", "top/sub/c.txt", "other/d.txt"} {
+		full := filepath.Join(root, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte("data"), 0o644))
+	}
+
+	client := newWalkTestClient(t, root)
+
+	for _, dir := range []string{".", "top", "/top"} {
+		t.Run(fmt.Sprintf("dir=%q", dir), func(t *testing.T) {
+			var found []string
+			err := client.Walk(dir, func(p string, d fs.DirEntry, err error) error {
+				found = append(found, p)
+				return fs.SkipAll
+			})
+			// fs.SkipAll stops the walk, and Walk returns nil.
+			require.NoError(t, err)
+			require.Len(t, found, 1)
+		})
+	}
+
+	// The connection is back in the previous directory after SkipAll.
+	var found []string
+	err := client.Walk("top", func(p string, d fs.DirEntry, err error) error {
+		found = append(found, p)
+		return nil
+	})
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"top/a.txt", "top/b.txt", "top/sub", "top/sub/c.txt"}, found)
+}
+
+func TestWalkReportsListingError(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can list a directory without read permission")
+	}
+	root := t.TempDir()
+	for _, name := range []string{"top/locked/a.txt", "top/open/b.txt", "top/z.txt"} {
+		full := filepath.Join(root, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte("data"), 0o644))
+	}
+	locked := filepath.Join(root, "top", "locked")
+	require.NoError(t, os.Chmod(locked, 0o000))
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+
+	client := newWalkTestClient(t, root)
+
+	for _, dir := range []string{".", "top", "/top"} {
+		t.Run(fmt.Sprintf("dir=%q", dir), func(t *testing.T) {
+			err := client.Walk(dir, func(p string, d fs.DirEntry, err error) error {
+				return nil
+			})
+			// The server cannot list top/locked, so Walk returns that error.
+			require.ErrorContains(t, err, "permission denied")
+		})
+	}
+
+	_, err := client.ListFiles(".")
+	require.ErrorContains(t, err, "permission denied")
+}

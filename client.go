@@ -86,7 +86,11 @@ type Client interface {
 	// itself.
 	//
 	// Follow the docs for fs.WalkDirFunc for traversal details. Walk accepts
-	// fs.SkipDir so that it does not process a directory.
+	// fs.SkipDir so that it does not process a directory. If fn returns
+	// fs.SkipAll, Walk stops and returns nil.
+	//
+	// fn must not call methods on the same client. Walk holds the client lock
+	// while it calls fn, so a call back into the same client waits forever.
 	Walk(dir string, fn fs.WalkDirFunc) error
 }
 
@@ -498,7 +502,11 @@ func (c *client) ListFiles(dir string) ([]string, error) {
 // Walk will traverse dir and call fs.WalkDirFunc on each entry.
 //
 // Follow the docs for fs.WalkDirFunc for details on traversal. Walk accepts fs.SkipDir to not process directories.
-func (cc *client) Walk(dir string, fn fs.WalkDirFunc) error {
+// If fn returns fs.SkipAll, Walk stops and returns nil.
+//
+// Walk holds the client lock while it calls fn. fn must not call methods on the
+// same client, because that call waits for the lock and does not return.
+func (cc *client) Walk(dir string, fn fs.WalkDirFunc) (err error) {
 	cc.mu.Lock()
 	defer cc.mu.Unlock()
 
@@ -509,14 +517,18 @@ func (cc *client) Walk(dir string, fn fs.WalkDirFunc) error {
 
 	if dir != "" && dir != "." {
 		// Jump to previous directory after command is done
-		wd, err := conn.CurrentDir()
+		// Use = so err stays the named result. The deferred cleanup below
+		// joins its error into that result.
+		var wd string
+		wd, err = conn.CurrentDir()
 		if err != nil {
 			return fmt.Errorf("current dir for walk: %w", err)
 		}
 		defer func(previous string) {
 			// Return to our previous directory when initially called
 			if cleanupErr := conn.ChangeDir(previous); cleanupErr != nil {
-				err = fmt.Errorf("FTP: problem walking %s: %w", dir, cleanupErr)
+				// Join the cleanup error with the walk error, if there is one.
+				err = errors.Join(err, fmt.Errorf("FTP: problem walking %s: %w", dir, cleanupErr))
 			}
 		}(wd)
 
@@ -559,10 +571,18 @@ func (cc *client) Walk(dir string, fn fs.WalkDirFunc) error {
 		if err != nil {
 			if err == fs.SkipDir {
 				walker.SkipDir()
+			} else if err == fs.SkipAll {
+				// fs.WalkDirFunc: SkipAll stops the walk, and the walk returns nil.
+				return nil
 			} else {
 				return fmt.Errorf("walking %s failed: %w", entryPath, err)
 			}
 		}
+	}
+	// Next returns false at the end of the walk, and also when it cannot list a
+	// directory. Report that listing error instead of returning nil.
+	if err := walker.Err(); err != nil {
+		return fmt.Errorf("walking %s failed: %w", dir, err)
 	}
 	return nil
 }
