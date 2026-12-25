@@ -1,5 +1,12 @@
 ## Unreleased
 
+BUG FIXES
+
+- Walk returns the error when the server cannot list a directory during the walk. Before, Walk and ListFiles dropped that error and returned a partial result with no error.
+- Walk returns nil when the callback returns fs.SkipAll, as fs.WalkDirFunc documents. Before, Walk returned fs.SkipAll as an error.
+- Walk returns the error when it cannot return to the previous directory after the walk. If the walk also failed, Walk returns both errors.
+- MockClient.ListFiles matches the directory without regard to case, and returns the names with the case on disk, as the real client does.
+
 ## v0.4.4 (Released 2026-12-22)
 
 BUG FIXES

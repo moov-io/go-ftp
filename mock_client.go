@@ -132,11 +132,20 @@ func (c *MockClient) ListFiles(dir string) ([]string, error) {
 		return nil, cmp.Or(c.ListFilesErr, c.Err)
 	}
 
-	fds, err := os.ReadDir(filepath.Join(c.root, dir))
+	// The real client matches dir without regard to case, and returns the
+	// names with the case on the server.
+	actual, found, err := resolveDirCaseInsensitive(c.root, dir)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		// The real client returns an empty list and no error for a
+		// missing directory.
+		return nil, nil
+	}
+	fds, err := os.ReadDir(filepath.Join(c.root, actual))
 	if err != nil {
 		if os.IsNotExist(err) {
-			// The real client returns an empty list and no error for a
-			// missing directory.
 			return nil, nil
 		}
 		return nil, err
@@ -147,7 +156,10 @@ func (c *MockClient) ListFiles(dir string) ([]string, error) {
 		if fds[i].IsDir() {
 			continue
 		}
-		fd := filepath.Join(dir, strings.TrimPrefix(fds[i].Name(), c.root))
+		fd := filepath.Join(actual, fds[i].Name())
+		if strings.HasPrefix(dir, "/") {
+			fd = "/" + fd
+		}
 		out = append(out, fd)
 	}
 	return out, nil
@@ -187,4 +199,63 @@ func mockWalkPath(dir, p string) string {
 	default:
 		return path.Join(dir, p)
 	}
+}
+
+// resolveDirCaseInsensitive finds the directory dir below root. It matches each
+// path element without regard to case, and prefers an exact match. It returns
+// the path relative to root with the case on disk, or found=false when dir is
+// not a directory below root.
+func resolveDirCaseInsensitive(root, dir string) (string, bool, error) {
+	rel := strings.Trim(path.Clean("/"+filepath.ToSlash(dir)), "/")
+	if rel == "" || rel == "." {
+		return "", true, nil
+	}
+	current := root
+	var parts []string
+	for _, part := range strings.Split(rel, "/") {
+		if part == "" || part == "." {
+			continue
+		}
+		if part == ".." {
+			return "", false, nil
+		}
+		entries, err := os.ReadDir(current)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return "", false, nil
+			}
+			return "", false, err
+		}
+		match := ""
+		for _, e := range entries {
+			if e.Name() == part {
+				match = e.Name()
+				break
+			}
+		}
+		if match == "" {
+			for _, e := range entries {
+				if strings.EqualFold(e.Name(), part) {
+					match = e.Name()
+					break
+				}
+			}
+		}
+		if match == "" {
+			return "", false, nil
+		}
+		current = filepath.Join(current, match)
+		parts = append(parts, match)
+	}
+	info, err := os.Stat(current)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	if !info.IsDir() {
+		return "", false, nil
+	}
+	return strings.Join(parts, "/"), true, nil
 }
