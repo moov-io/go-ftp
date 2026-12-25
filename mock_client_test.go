@@ -91,7 +91,7 @@ func TestMockClient_ListAndOpenFiles(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
-	require.Contains(t, walkedFiles, "f1.txt", "f2.txt")
+	require.ElementsMatch(t, walkedFiles, []string{"/path/f1.txt", "/path/f2.txt"})
 }
 
 func TestMockClient_UploadRequiresDirectory(t *testing.T) {
@@ -108,4 +108,58 @@ func TestMockClient_WalkMissingDir(t *testing.T) {
 		return nil
 	})
 	require.Error(t, err)
+}
+
+func TestMockClient_MatchesRealClient(t *testing.T) {
+	client := ftp.NewMockClient(t)
+
+	require.NoError(t, os.MkdirAll(filepath.Join(client.Dir(), "archive", "sub"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(client.Dir(), "archive", "old.txt"), []byte("old"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(client.Dir(), "archive", "sub", "x.txt"), []byte("x"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(client.Dir(), "first.txt"), []byte("first"), 0o644))
+
+	// ListFiles returns files only, not subdirectories.
+	files, err := client.ListFiles("archive")
+	require.NoError(t, err)
+	require.Equal(t, []string{"archive/old.txt"}, files)
+
+	files, err = client.ListFiles("/")
+	require.NoError(t, err)
+	require.Equal(t, []string{"/first.txt"}, files)
+
+	// ListFiles on a missing directory returns an empty list and does not
+	// create the directory.
+	files, err = client.ListFiles("does/not/exist")
+	require.NoError(t, err)
+	require.Empty(t, files)
+	_, err = os.Stat(filepath.Join(client.Dir(), "does"))
+	require.ErrorIs(t, err, os.ErrNotExist)
+
+	// Walk returns paths with dir as the prefix, as the real client does.
+	walk := func(dir string) []string {
+		var found []string
+		err := client.Walk(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			found = append(found, p)
+			return nil
+		})
+		require.NoError(t, err)
+		return found
+	}
+	require.ElementsMatch(t, []string{"archive/old.txt", "archive/sub", "archive/sub/x.txt"}, walk("archive"))
+	require.ElementsMatch(t, []string{"/archive/old.txt", "/archive/sub", "/archive/sub/x.txt"}, walk("/archive/"))
+	require.ElementsMatch(t, []string{"archive", "archive/old.txt", "archive/sub", "archive/sub/x.txt", "first.txt"}, walk("."))
+	require.ElementsMatch(t, []string{"/archive", "/archive/old.txt", "/archive/sub", "/archive/sub/x.txt", "/first.txt"}, walk(""))
+
+	// Walk on a missing directory returns an error.
+	err = client.Walk("does/not/exist", func(p string, d fs.DirEntry, err error) error {
+		return nil
+	})
+	require.Error(t, err)
+
+	// UploadFile with nil contents returns an error.
+	err = client.UploadFile("nil.txt", nil)
+	require.ErrorContains(t, err, "nil contents")
 }

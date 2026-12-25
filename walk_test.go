@@ -117,3 +117,64 @@ func TestWalkSkipDir(t *testing.T) {
 		})
 	}
 }
+
+func TestWalkRelativeSubdirectory(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"archive/old.txt", "archive/sub/x.txt", "top/z.txt"} {
+		full := filepath.Join(root, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+		require.NoError(t, os.WriteFile(full, []byte("data"), 0o644))
+	}
+
+	client := newWalkTestClient(t, root)
+
+	walk := func(t *testing.T, dir string) []string {
+		t.Helper()
+		var found []string
+		err := client.Walk(dir, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			found = append(found, p)
+			return nil
+		})
+		require.NoError(t, err)
+		return found
+	}
+
+	// A relative subdirectory returns the same entries as the absolute path,
+	// without the leading slash.
+	require.ElementsMatch(t, []string{"/archive/old.txt", "/archive/sub", "/archive/sub/x.txt"}, walk(t, "/archive"))
+	require.ElementsMatch(t, []string{"archive/old.txt", "archive/sub", "archive/sub/x.txt"}, walk(t, "archive"))
+	require.ElementsMatch(t, []string{"archive/old.txt", "archive/sub", "archive/sub/x.txt"}, walk(t, "archive/"))
+	require.ElementsMatch(t, []string{"archive/sub/x.txt"}, walk(t, "archive/sub"))
+	require.ElementsMatch(t, []string{"/archive/old.txt", "/archive/sub", "/archive/sub/x.txt"}, walk(t, "/archive/"))
+
+	// Walk(".") returns paths without a leading slash. Walk("") and Walk("/")
+	// return paths with a leading slash.
+	rootEntries := []string{"archive", "archive/old.txt", "archive/sub", "archive/sub/x.txt", "top", "top/z.txt"}
+	require.ElementsMatch(t, rootEntries, walk(t, "."))
+	var slashed []string
+	for _, p := range rootEntries {
+		slashed = append(slashed, "/"+p)
+	}
+	require.ElementsMatch(t, slashed, walk(t, ""))
+	require.ElementsMatch(t, slashed, walk(t, "/"))
+
+	// The connection is back in the previous directory after the walk, so a
+	// later relative walk still works.
+	require.ElementsMatch(t, []string{"top/z.txt"}, walk(t, "top"))
+}
+
+func TestUploadFileNilContents(t *testing.T) {
+	root := t.TempDir()
+	client := newWalkTestClient(t, root)
+
+	err := client.UploadFile("nil.txt", nil)
+	require.ErrorContains(t, err, "nil contents")
+
+	// The client still works after the rejected upload.
+	require.NoError(t, client.Ping())
+	_, err = os.Stat(filepath.Join(root, "nil.txt"))
+	require.ErrorIs(t, err, os.ErrNotExist)
+}

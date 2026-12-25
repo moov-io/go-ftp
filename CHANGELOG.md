@@ -2,6 +2,9 @@
 
 BUG FIXES
 
+- Walk on a relative subdirectory returns the entries in that directory. Before, Walk("archive") returned an empty list and no error, because the client changed into the directory and then looked for the directory again below it. The returned paths now have the directory as a prefix, in the same style as Walk with an absolute path.
+- UploadFile returns an error when contents is nil. Before, it stopped with a nil pointer panic. MockClient returns the same error.
+- MockClient.ListFiles returns files only, and does not create a missing directory. MockClient.Walk returns paths with the directory as a prefix. The mock now matches the real client in these cases.
 - Reader returns to the previous directory when it cannot retrieve the file. Before, a failed Reader of a file in a subdirectory left the connection in that subdirectory, so later calls with relative paths failed or read the wrong files.
 - Walk no longer skips the rest of the walk when the callback returns fs.SkipDir while walking a directory other than ".". Before, every entry after the skipped directory was dropped. Now only the skipped directory is not processed.
 

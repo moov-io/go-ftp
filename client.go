@@ -14,6 +14,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -392,10 +393,16 @@ func isMissingFileDeleteError(err error) bool {
 	return false
 }
 
+// errNilContents is returned by UploadFile when contents is nil.
+var errNilContents = errors.New("ftp: nil contents")
+
 // uploadFile saves the content of File at the given filename in the OutboundPath directory
 //
 // The File's contents will always be closed
 func (cc *client) UploadFile(path string, contents io.ReadCloser) (err error) {
+	if contents == nil {
+		return errNilContents
+	}
 	defer contents.Close()
 
 	cc.mu.Lock()
@@ -519,8 +526,17 @@ func (cc *client) Walk(dir string, fn fs.WalkDirFunc) error {
 		}
 	}
 
-	// Setup a Walker for each file
-	walker := conn.Walk(dir)
+	// Setup a Walker for each file.
+	//
+	// When the client changed into dir, walk "." (the new current directory).
+	// A relative dir would otherwise be resolved again below the new current
+	// directory (dir/dir), and the walk would return no entries.
+	root := dir
+	changedDir := dir != "" && dir != "."
+	if changedDir {
+		root = "."
+	}
+	walker := conn.Walk(root)
 
 	for walker.Next() {
 		if err := walker.Err(); err != nil {
@@ -533,12 +549,18 @@ func (cc *client) Walk(dir string, fn fs.WalkDirFunc) error {
 		if entry.fd == nil {
 			continue
 		}
-		err = fn(walker.Path(), entry, walker.Err())
+		entryPath := walker.Path()
+		if changedDir {
+			// The walker returns paths below ".". Add dir as the prefix so
+			// the paths keep the style of dir, as they do for absolute paths.
+			entryPath = path.Join(dir, strings.TrimPrefix(entryPath, "./"))
+		}
+		err = fn(entryPath, entry, walker.Err())
 		if err != nil {
 			if err == fs.SkipDir {
 				walker.SkipDir()
 			} else {
-				return fmt.Errorf("walking %s failed: %w", walker.Path(), err)
+				return fmt.Errorf("walking %s failed: %w", entryPath, err)
 			}
 		}
 	}

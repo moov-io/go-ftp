@@ -24,8 +24,8 @@ import (
 // file driver. That is the library current moov/fsftp builds with
 // (`go get -u`). Current fsftp replies to every failed DELE with
 // 550 "File delete failed. ", so a missing-file Delete stays an error.
-// This box does not have Docker, so the published moov/fsftp:v0.2.2
-// image is not started here.
+// The published moov/fsftp:v0.2.2 image is not started here. The tests in
+// client_test.go cover that image when it runs with docker compose.
 func TestDeleteMissingFileCurrentFsftp(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(root, "exists.txt"), []byte("ok"), 0o644))
